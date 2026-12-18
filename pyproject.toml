@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "preciseseal"
+version = "1.0.0"
+description = "Deterministic checksum manifests: create, verify, and diff a directory tree — exactly."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "azkamahvin88" }]
+keywords = ["checksum", "manifest", "sha256", "integrity", "cli"]
+dependencies = []
+
+[project.scripts]
+preciseseal = "preciseseal.cli:main"
+
+[tool.setuptools]
+packages = ["preciseseal"]
