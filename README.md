@@ -15,7 +15,7 @@ manifests that were tampered with.
   bytes, regardless of filesystem enumeration or file creation order.
 - **Stable exit codes** — `0` match, `1` problems/differences, `2` usage or
   input error, `130` interrupted. Safe to drive from scripts and CI.
-- **130 tests**, including an adversarial suite that feeds the parser
+- **132 tests**, including an adversarial suite that feeds the parser
   hostile manifests and expects clean rejection, never a traceback.
 
 ## Quick start
@@ -119,7 +119,7 @@ Changing a file's mtime does not break a seal; changing one byte does.
 ## Development
 
 ```sh
-python3 -m unittest discover -s tests   # 130 tests, no dependencies
+python3 -m unittest discover -s tests   # 132 tests, no dependencies
 ```
 
 Layout: `preciseseal/core.py` (manifest model, scanner, verify/diff,

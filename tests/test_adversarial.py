@@ -6,6 +6,7 @@ traceback, never silent acceptance, and never a path escaping the root.
 
 import hashlib
 import json
+import random
 import unittest
 from unittest import mock
 
@@ -259,6 +260,49 @@ class TestPaths(RejectCase):
         manifest = parse_manifest(doc())
         self.assertEqual(manifest.entries, [])
         self.assertEqual(manifest.algorithm, "sha256")
+
+
+class TestFuzz(RejectCase):
+    def test_random_mutations_never_crash_the_parser(self):
+        """500 seeded mutations of a valid manifest: each must either parse
+        or raise ManifestError — any other exception is a bug."""
+        valid = doc([
+            file_entry("a.txt"),
+            {"path": "sub", "type": "dir"},
+            file_entry("sub/b.txt"),
+            {"path": "link", "type": "symlink", "target": "a.txt"},
+            {"path": "pipe", "type": "other", "kind": "fifo"},
+        ])
+        rng = random.Random(20261219)
+        parsed = rejected = 0
+        for _ in range(500):
+            data = bytearray(valid)
+            for _ in range(rng.randrange(1, 6)):
+                op = rng.randrange(3)
+                pos = rng.randrange(len(data))
+                if op == 0:
+                    data[pos] = rng.randrange(256)
+                elif op == 1:
+                    del data[pos:pos + rng.randrange(1, 20)]
+                    if not data:
+                        break
+                else:
+                    data.insert(pos, rng.randrange(256))
+            try:
+                parse_manifest(bytes(data))
+                parsed += 1
+            except ManifestError:
+                rejected += 1
+        # Both outcomes must actually occur, or the fuzz proves nothing.
+        self.assertGreater(parsed, 0)
+        self.assertGreater(rejected, 100)
+
+    def test_random_garbage_never_crashes_the_parser(self):
+        rng = random.Random(42)
+        for _ in range(200):
+            data = rng.randbytes(rng.randrange(0, 2000))
+            with self.assertRaises(ManifestError):
+                parse_manifest(data)
 
 
 if __name__ == "__main__":
