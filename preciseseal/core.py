@@ -248,7 +248,8 @@ def parse_manifest(data: bytes) -> Manifest:
     if doc["format"] != FORMAT:
         raise ManifestError(f"manifest format must be {FORMAT!r}, got {doc['format']!r}")
     version = doc["version"]
-    if isinstance(version, bool) or version != VERSION:
+    # Exact int only: True == 1 and 1.0 == 1 in Python, neither is a version.
+    if type(version) is not int or version != VERSION:
         raise ManifestError(f"unsupported manifest version: {version!r}")
     algorithm = doc["algorithm"]
     if algorithm not in ALGORITHMS:
@@ -557,11 +558,18 @@ def verify_tree(root: str, manifest: Manifest, *, excludes=(),
     for path in sorted(scan.errors):
         result.problems.append(Problem("unreadable", path, scan.errors[path]))
 
+    unreadable_dirs = [p for p in scan.errors
+                       if actual.get(p, {}).get("type") == "dir"]
     for path, exp in expected.items():
         act = actual.get(path)
         if act is None:
-            if path not in scan.errors:
-                result.problems.append(Problem("missing", path))
+            # A path under a directory we could not list is not proven
+            # missing; the unreadable directory is the honest report.
+            if path in scan.errors:
+                continue
+            if any(path.startswith(d + "/") for d in unreadable_dirs):
+                continue
+            result.problems.append(Problem("missing", path))
             continue
         if path in scan.errors:
             continue  # already reported as unreadable
@@ -669,12 +677,22 @@ def write_manifest_atomic(path: str, data: bytes, *, force: bool = False) -> Non
             fh.write(data)
             fh.flush()
             os.fsync(fh.fileno())
-        if not force and os.path.lexists(path):
-            raise PreciseSealError(
-                f"output already exists (use --force to overwrite): {display_path(path)!r}"
-            )
-        os.replace(tmp, path)
-        tmp = None
+        if force:
+            os.replace(tmp, path)
+            tmp = None
+        else:
+            # link(2) fails if the destination appeared in the meantime,
+            # so a no-force write can never clobber a racing file; the
+            # temp file is in the same directory, hence the same filesystem.
+            try:
+                os.link(tmp, path)
+            except FileExistsError:
+                raise PreciseSealError(
+                    f"output already exists (use --force to overwrite): "
+                    f"{display_path(path)!r}"
+                )
+            os.unlink(tmp)
+            tmp = None
         # Best-effort fsync of the directory so the rename itself is durable.
         try:
             dir_fd = os.open(parent, os.O_RDONLY)
